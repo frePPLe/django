@@ -96,6 +96,16 @@ Stores a :class:`~django.contrib.gis.gdal.GDALRaster`.
 
 ``RasterField`` is currently only implemented for the PostGIS backend.
 
+By default, ``RasterField`` sets :attr:`~django.db.models.Field.editable` to
+``False``, in which case it can't be included in a
+:class:`~django.forms.ModelForm`. Before including it in a form, see
+:ref:`raster security considerations <raster-security>` and implement custom
+validation.
+
+.. versionchanged:: 5.2.20
+
+    Defaulting ``editable`` to ``False`` was added.
+
 Spatial Field Options
 =====================
 
@@ -222,6 +232,20 @@ details.
 .. note::
 
     Geography support is limited to PostGIS and will force the SRID to be 4326.
+
+``max_geom_collections``
+------------------------
+
+.. attribute:: GeometryField.max_geom_collections
+
+.. versionadded:: 5.2.17
+
+This option is forwarded to the :attr:`form field
+<django.contrib.gis.forms.Field.max_geom_collections>` generated for this model
+field, bounding the geometry collection nesting depth in submitted WKB/WKT
+inputs before raising :exc:`ValueError`. Since spatial field
+assignments are lazy, it is also checked when values are accessed, e.g. when
+saving an instance, but not when read from a database. It defaults to ``198``.
 
 .. _geography-type:
 

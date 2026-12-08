@@ -97,6 +97,7 @@ counterintuitive
 criticals
 cron
 crontab
+crs
 cryptographic
 cryptographically
 csrfmiddlewaretoken
@@ -416,6 +417,7 @@ renderers
 repo
 reportable
 reprojection
+reraised
 reraising
 reST
 reStructuredText

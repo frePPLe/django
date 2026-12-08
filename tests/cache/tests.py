@@ -13,6 +13,7 @@ import unittest
 from functools import wraps
 from pathlib import Path
 from unittest import mock, skipIf
+from urllib.parse import urljoin
 
 from django.conf import settings
 from django.core import management, signals
@@ -2132,6 +2133,52 @@ class CacheUtils(SimpleTestCase):
             "beaf87a9a99ee81c673ea2d67ccbec2a.d41d8cd98f00b204e9800998ecf8427e",
         )
 
+    def test_get_cache_key_dot_segments(self):
+        tests = [
+            ("/a/../b/", "/b/"),
+            ("/a/./b/", "/a/b/"),
+            ("/a/../b/../c/", "/c/"),
+            ("/a/.", "/a/"),
+            ("/a/..", "/"),
+            (
+                "/a/../b/?a=1&a=2",
+                "/b/?a=1&a=2",
+            ),
+        ]
+        for index, (path, different_path_normalized) in enumerate(tests):
+            with self.subTest(path=path):
+                # URL resolution normalizes these paths, but cache keys must
+                # preserve the original request path.
+                self.assertEqual(
+                    urljoin("https://example.com/", path),
+                    f"https://example.com{different_path_normalized}",
+                )
+                key_prefix = f"dot-segments-{index}"
+                original_request = self.factory.get(path)
+                different_request = self.factory.get(different_path_normalized)
+                original_request_path_key = learn_cache_key(
+                    original_request, HttpResponse(), key_prefix=key_prefix
+                )
+                self.assertEqual(
+                    get_cache_key(original_request, key_prefix=key_prefix),
+                    original_request_path_key,
+                )
+                # Learning one path must not populate the other path's
+                # Vary-header registry.
+                self.assertIsNone(
+                    get_cache_key(different_request, key_prefix=key_prefix)
+                )
+                different_request_path_key = learn_cache_key(
+                    different_request, HttpResponse(), key_prefix=key_prefix
+                )
+                self.assertNotEqual(
+                    original_request_path_key, different_request_path_key
+                )
+                self.assertEqual(
+                    get_cache_key(different_request, key_prefix=key_prefix),
+                    different_request_path_key,
+                )
+
     def test_cache_key_varies_by_url(self):
         """
         get_cache_key keys differ by fully-qualified URL instead of path
@@ -2152,7 +2199,24 @@ class CacheUtils(SimpleTestCase):
         self.assertEqual(
             get_cache_key(request),
             "views.decorators.cache.cache_page.settingsprefix.GET."
-            "18a03f9c9649f7d684af5db3524f5c99.d41d8cd98f00b204e9800998ecf8427e",
+            "18a03f9c9649f7d684af5db3524f5c99.4792b9bac48c3f0441b0d9b0d7af8f2c",
+        )
+
+    def test_cache_key_blank_header(self):
+        """
+        An absent field must be distinguished from a present-but-empty field
+        (RFC 9111, Section 4.1).
+        """
+        request_no_headers = self.factory.head(self.path)
+        request_empty_headers = self.factory.head(self.path, headers={"Pony": ""})
+        response = HttpResponse()
+        response.headers["Vary"] = "Pony"
+        key_no_headers = learn_cache_key(request_no_headers, response)
+        key_empty_headers = learn_cache_key(request_empty_headers, response)
+        self.assertNotEqual(key_no_headers, key_empty_headers)
+        self.assertNotEqual(
+            get_cache_key(request_no_headers),
+            get_cache_key(request_empty_headers),
         )
 
     def test_patch_cache_control(self):

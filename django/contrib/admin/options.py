@@ -468,15 +468,20 @@ class BaseModelAdmin(metaclass=forms.MediaDefiningClass):
                 return True
 
         relation_parts = []
+        reverse_found = False
         prev_field = None
         parts = lookup.split(LOOKUP_SEP)
         for part in parts:
+            if part == "pk":
+                part = model._meta.pk.name
             try:
                 field = model._meta.get_field(part)
             except FieldDoesNotExist:
                 # Lookups on nonexistent fields are ok, since they're ignored
                 # later.
                 break
+            if field.one_to_many or field.many_to_many:
+                reverse_found = True
             if not prev_field or (
                 prev_field.is_relation
                 and field not in model._meta.parents.values()
@@ -495,7 +500,7 @@ class BaseModelAdmin(metaclass=forms.MediaDefiningClass):
             prev_field = field
             model = field.path_infos[-1].to_opts.model
 
-        if len(relation_parts) <= 1:
+        if not reverse_found and len(relation_parts) <= 1:
             # Either a local field filter, or no fields at all.
             return True
         valid_lookups = {self.date_hierarchy}
